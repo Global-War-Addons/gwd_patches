@@ -1,0 +1,268 @@
+-- gwd_patches_tasks - заказы «принеси N нашивок X»: задание реестра addons.register_task_slots (fetch).
+--
+-- Предлагают торговцы и лидеры (роль gwd_patches_rules.npc_role), не враждебные игроку, в штатном диалоге работ
+-- «Есть работа?». НПС просит N нашивок одной чужой группировки (не своей: свои нашивки торговец сам продаёт, их
+-- «покупка и сдача» не должна окупаться), срок - [order] time_hours конфига. Сдать можно только ему же (turn_in = "giver").
+-- Награда считается тем же расчётом, что и обычная сдача (gwd_patches_rules.calc), с множителями [order]:
+-- деньги и репутация у группировки заказчика, у лидера - ещё иногда предмет. Суточный лимит заказы не касается.
+--
+-- Состояние выдачи (task.data, сохраняет база): npc_id, npc_name, recipient (группировка заказчика), owner (чья нашивка),
+-- section, count, money, goodwill, items.
+
+local ADDON_ID = "gwd_patches"
+local GROUP = "gwd_patches_order"
+local SLOTS = 2
+local TASK_ICON = "ui_inGame2_Sdelka"
+
+-- Перерыв слота между заказами, игровых секунд (2 слота x 6 часов - заказы не сыплются подряд)
+local SLOT_COOLDOWN = 6 * 60 * 60
+
+local function log(fmt, ...)
+  utils.debug("[addon:" .. ADDON_ID .. "] tasks: " .. fmt, ...)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Черновик выдачи
+----------------------------------------------------------------------------------------------------------------------
+-- У НПС уже идёт заказ (в любом слоте)
+local function npc_has_order(npc_id)
+  -- an order in progress or ready to be handed in still counts as the NPC order
+  for _, id in ipairs(addons.tasks.slots(GROUP, {"active", "ready"})) do
+    local info = addons.tasks.info(id)
+    if info and info.giver_id == npc_id then
+      return true
+    end
+  end
+  return false
+end
+
+-- Выбрать чью нашивку просить и посчитать награду. Кандидаты - группировки симуляции с нашивкой, кроме группировки
+-- заказчика; предпочтение врагам заказчика, затем нейтралам, затем друзьям (если они принимают). Возвращает false,
+-- если подходящей нет
+local function prepare(task, npc)
+  local recipient = character_community(npc)
+  local role = gwd_patches_rules.npc_role(npc)
+  if not (recipient and role) then
+    return false
+  end
+  local by_class = {enemy = {}, neutral = {}, friend = {}}
+  for _, f in ipairs(sim_tables.factions or {}) do
+    local section = f .. "_patch"
+    if f ~= recipient and gwd_patches_rules.patch_faction(section) and gwd_patches_rules.faction_playable(f) then
+      local class = gwd_patches_rules.relation_class(recipient, f)
+      if by_class[class] then
+        by_class[class][#by_class[class] + 1] = f
+      end
+    end
+  end
+  local pool
+  for _, class in ipairs({"enemy", "neutral", "friend"}) do
+    if #by_class[class] > 0 then
+      pool = by_class[class]
+      break
+    end
+  end
+  if not pool then
+    return false
+  end
+  local owner = pool[math.random(#pool)]
+  local section = owner .. "_patch"
+  local count = math.random(math.floor(gwd_patches_rules.order_num("count_min", 3)),
+    math.floor(gwd_patches_rules.order_num("count_max", 8)))
+  local res = gwd_patches_rules.calc({[section] = count}, recipient, role, {
+    money = gwd_patches_rules.order_num("money_mult", 2),
+    goodwill = gwd_patches_rules.order_num("goodwill_mult", 2)
+  }, true)
+  if res.accepted <= 0 then
+    return false -- заказчик ничего не платит за такие нашивки
+  end
+  local items = {}
+  for _, s in ipairs(res.items) do
+    items[s] = (items[s] or 0) + 1
+  end
+  local data = task.data
+  data.npc_id = npc:id()
+  data.npc_name = npc:character_name()
+  data.recipient = recipient
+  data.owner = owner
+  data.section = section
+  data.count = count
+  data.money = res.money
+  data.goodwill = res.goodwill
+  data.items = items
+  return true
+end
+
+-- Черновик составлен этим НПС
+local function draft_of(task, npc)
+  local data = task.data
+  return data.npc_id == npc:id() and data.section ~= nil
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Тексты
+----------------------------------------------------------------------------------------------------------------------
+local function npc_name(task)
+  local name = task.data.npc_name
+  return (name and name ~= "") and name or game.translate_string("st_gwd_patches_order_npc")
+end
+
+local function patch_text(task)
+  local data = task.data
+  return task:text("st_gwd_patches_order_item", data.count or 1, addons.tasks.item_name(data.section or ""),
+    gwd_patches_rules.faction_name(data.owner or ""))
+end
+
+-- Награда одной строкой для реплик: деньги и предметы + репутация группировки заказчика
+local function reward_text(task)
+  local data = task.data
+  local text = addons.tasks.reward_text({money = data.money or 0, items = data.items}, task, {dot = false})
+  if (data.goodwill or 0) ~= 0 then
+    local rep = task:text("st_gwd_patches_order_rep", gwd_patches_rules.faction_name(data.recipient or ""))
+    text = (text ~= nil and text ~= "") and (text .. ", " .. rep) or rep
+  end
+  return text
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Описание задания (одно на все слоты)
+----------------------------------------------------------------------------------------------------------------------
+local TASK_DEF = {
+  title = function(task)
+    if task.data.section then
+      return task:text("st_gwd_patches_order_title", gwd_patches_rules.faction_name(task.data.owner or ""))
+    end
+    return "st_gwd_patches_order_name"
+  end,
+  icon = TASK_ICON,
+
+  -- Торговец или лидер не враждебной группировки; предлагает первый свободный слот, по одному заказу на НПС
+  givers = {
+    role = {"trader", "leader"},
+    relation = "not_enemy",
+    check = function(npc, task)
+      if addons.tasks.free_slot(GROUP) ~= task.id then
+        return false
+      end
+      if npc_has_order(npc:id()) then
+        return false
+      end
+      return gwd_patches_rules.npc_role(npc) ~= nil
+    end
+  },
+  turn_in = "giver",
+  cancel = "giver",
+
+  available = function(task)
+    return gwd_patches_rules.enabled() and gwd_patches_rules.opt(gwd_patches_rules.OPT_TASKS) ~= false
+  end,
+
+  -- Реплика НПС: условия выбираются здесь и называются
+  offer_text = function(task, npc)
+    if not (draft_of(task, npc) or prepare(task, npc)) then
+      return nil
+    end
+    return task:text("st_gwd_patches_order_offer", patch_text(task),
+      addons.tasks.format_time(gwd_patches_rules.order_num("time_hours", 72) * 3600, {dot = false}),
+      reward_text(task))
+  end,
+
+  -- «Берусь»: только на названных условиях; черновик чужой - составляем заново, нет вариантов - отказ
+  on_accept = function(task, npc)
+    if draft_of(task, npc) or prepare(task, npc) then
+      return true
+    end
+    return false, "st_gwd_patches_order_refused"
+  end,
+
+  on_give = function(task)
+    log("given %s: %s x%s for %s, money %s, goodwill %s", task.id, tostring(task.data.section),
+      tostring(task.data.count), tostring(task.data.recipient), tostring(task.data.money),
+      tostring(task.data.goodwill))
+  end,
+
+  descr = function(task)
+    return task:text("st_gwd_patches_order_descr", npc_name(task), patch_text(task),
+      addons.tasks.format_time(task:time_left() or 0, {dot = false}))
+  end,
+
+  -- Цель: нашивки группировки заказчика в инвентаре. take = false: база их не передаёт НПС (иначе нашивки попали бы в
+  -- ассортимент торговца); при сдаче их уничтожает on_turn_in
+  objectives = {{
+    id = "patches",
+    text = function(task)
+      return patch_text(task)
+    end,
+    fetch = {
+      section = function(task)
+        return task.data.section
+      end,
+      take = false
+    },
+    count = function(task)
+      return task.data.count or 1
+    end
+  }},
+
+  -- On the turn-in the patches are destroyed (not given to the NPC: they must not appear in the trader assortment)
+  on_turn_in = function(task, npc)
+    local data = task.data
+    if data and data.section and data.count then
+      utils.take_actor_items({data.section}, data.count, nil, nil, {skip_equipped = true, skip_quest = true})
+    end
+  end,
+
+  ready_descr = function(task)
+    return task:text("st_gwd_patches_order_ready", npc_name(task), reward_text(task))
+  end,
+  complete_text = "st_gwd_patches_order_complete",
+  abandon_reason = "st_gwd_patches_order_abandon_reason",
+  abandon_reply = "st_gwd_patches_order_abandon_reply",
+
+  -- Срок вышел - снять тихо; заказчик погиб - тоже без провала (нашивки остаются у игрока)
+  time_limit = function(task)
+    return math.floor(gwd_patches_rules.order_num("time_hours", 72) * 3600)
+  end,
+  time_limit_action = "remove",
+  fail_if = {giver_dead = "remove"},
+
+  -- Выдано кодом без черновика - просить нечего
+  fail = function(task)
+    if not (task.data.section and task.data.count) then
+      return "no_target"
+    end
+    return false
+  end,
+
+  -- Награда посчитана в черновике (gwd_patches_rules.calc): деньги, репутация у группировки заказчика, иногда предмет
+  reward = {
+    money = function(task)
+      return task.data.money or 0
+    end,
+    goodwill = function(task)
+      local data = task.data
+      if not data.recipient or (data.goodwill or 0) == 0 then
+        return nil
+      end
+      return {faction = data.recipient, delta = data.goodwill}
+    end,
+    items = function(task)
+      return task.data.items
+    end
+  },
+
+  repeatable = true,
+  retry = true,
+  cooldown = SLOT_COOLDOWN
+}
+
+----------------------------------------------------------------------------------------------------------------------
+-- Регистрация (из on_load аддона: при загрузке сейва задания ПДА создаются раньше on_game_start)
+----------------------------------------------------------------------------------------------------------------------
+function register(ctx)
+  if not addons.register_task_slots then
+    utils.warn("[addon:%s] tasks: addons.register_task_slots is missing: update the game", ADDON_ID)
+    return
+  end
+  addons.register_task_slots(GROUP, SLOTS, TASK_DEF)
+end

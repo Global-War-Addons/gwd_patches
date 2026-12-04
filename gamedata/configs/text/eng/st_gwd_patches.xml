@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  Strings of the gwd_patches addon (English). The engine reads every text\<language>\*.xml of every layer by itself - no
+  file list is needed. The same ids must exist in text\rus\: there is no fallback to another language.
+-->
+<string_table>
+    <!-- Options tab and options: caption ui_mm_<id>, hint ui_mm_<id>_hint -->
+    <string id="ui_mm_gwd_patches">
+        <text>Patches</text>
+    </string>
+    <string id="ui_mm_gwd_patches_enabled">
+        <text>Patch turn-in and rewards</text>
+    </string>
+    <string id="ui_mm_gwd_patches_enabled_hint">
+        <text>Traders and leaders accept the patches of other factions by tens - for money, medicine, food or ammo of your choice. Off: no turn-in dialog and no orders.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_money_mult">
+        <text>Value of patches (percent)</text>
+    </string>
+    <string id="ui_mm_gwd_patches_money_mult_hint">
+        <text>Multiplier of the value of patches at a turn-in, in money and in goods: 100 - as in the addon settings.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_rep_mult">
+        <text>Reputation reward (percent)</text>
+    </string>
+    <string id="ui_mm_gwd_patches_rep_mult_hint">
+        <text>Multiplier of the reputation (the attitude of the receiver's faction to you) for patches: 100 - as in the addon settings.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_trader_bonus">
+        <text>Trader bonus for enemy patches</text>
+    </string>
+    <string id="ui_mm_gwd_patches_trader_bonus_hint">
+        <text>In ordinary trade a trader pays more for the patches of the enemies of his faction. Needs an engine with the trade price event.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_rumor">
+        <text>Rumor: turning in rivals' patches angers their owners</text>
+    </string>
+    <string id="ui_mm_gwd_patches_rumor_hint">
+        <text>Turning in the patches of a faction to its enemy may slightly worsen that faction's attitude to you.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_tasks">
+        <text>Patch orders</text>
+    </string>
+    <string id="ui_mm_gwd_patches_tasks_hint">
+        <text>Traders and leaders ask you to bring several patches of another faction for a bigger reward.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_actor_rep">
+        <text>Change personal reputation too</text>
+    </string>
+    <string id="ui_mm_gwd_patches_actor_rep_hint">
+        <text>Besides the faction attitude, turning in patches changes your personal reputation. Off by default.</text>
+    </string>
+
+    <!-- Turn-in dialog -->
+    <string id="st_gwd_patches_dialog_hand">
+        <text>I want to turn in some patches.</text>
+    </string>
+    <string id="st_gwd_patches_dialog_which">
+        <text>Show me. I take them by tens only - whose are you handing in?</text>
+    </string>
+    <!-- A faction in the list: %s - the name, %d - how many to hand in (whole tens), %d - how many in the backpack -->
+    <string id="st_gwd_patches_slot">
+        <text>%s patches: %d pcs. (%d in the backpack)</text>
+    </string>
+    <string id="st_gwd_patches_slot_all">
+        <text>All at once: %d pcs.</text>
+    </string>
+    <string id="st_gwd_patches_dialog_later">
+        <text>Maybe some other time.</text>
+    </string>
+    <!-- %d - how many patches, %d - the value of the batch, RU -->
+    <string id="st_gwd_patches_offer">
+        <text>%d patches... That is worth about %d RU. What do you want for them?</text>
+    </string>
+    <string id="st_gwd_patches_reward_money">
+        <text>Money: %d RU</text>
+    </string>
+    <!-- %s - the list of items -->
+    <string id="st_gwd_patches_reward_medicine">
+        <text>Medicine: %s</text>
+    </string>
+    <string id="st_gwd_patches_reward_food">
+        <text>Food: %s</text>
+    </string>
+    <string id="st_gwd_patches_reward_ammo">
+        <text>Ammo: %s</text>
+    </string>
+    <!-- Money on top of the goods: %d - RU -->
+    <string id="st_gwd_patches_reward_rest">
+        <text> and %d RU</text>
+    </string>
+    <string id="st_gwd_patches_dialog_changed_mind">
+        <text>I changed my mind.</text>
+    </string>
+    <string id="st_gwd_patches_dialog_reply_ok">
+        <text>Deal. Take it.</text>
+    </string>
+    <string id="st_gwd_patches_dialog_reply_none">
+        <text>Nothing to turn in.</text>
+    </string>
+    <string id="st_gwd_patches_dialog_reply_limit">
+        <text>That is enough for today, we take no more patches. Come back tomorrow.</text>
+    </string>
+    <!-- An item and its count in the list of a reward: %s - the name, %d - pieces -->
+    <string id="st_gwd_patches_item_count">
+        <text>%s x%d</text>
+    </string>
+
+    <!-- News: %s - factions and count, %s - the reward -->
+    <string id="st_gwd_patches_news_title">
+        <text>Patches</text>
+    </string>
+    <string id="st_gwd_patches_news_body">
+        <text>Patches turned in: %s. Received: %s.</text>
+    </string>
+    <string id="st_gwd_patches_rumor">
+        <text>Rumor: %s learned that you turn in their patches.</text>
+    </string>
+    <string id="st_gwd_patches_money">
+        <text>%s RU</text>
+    </string>
+    <string id="st_gwd_patches_goodwill">
+        <text>reputation with "%s": %+d</text>
+    </string>
+    <string id="st_gwd_patches_nothing">
+        <text>thanks</text>
+    </string>
+    <string id="st_gwd_patches_more">
+        <text>and %d more factions</text>
+    </string>
+
+    <!-- Orders "bring N patches of X" -->
+    <string id="st_gwd_patches_order_name">
+        <text>Patch order</text>
+    </string>
+    <string id="st_gwd_patches_order_title">
+        <text>Order: "%s" patches</text>
+    </string>
+    <string id="st_gwd_patches_order_npc">
+        <text>The client</text>
+    </string>
+    <string id="st_gwd_patches_order_item">
+        <text>%d x "%s" (faction "%s")</text>
+    </string>
+    <string id="st_gwd_patches_order_rep">
+        <text>reputation with "%s"</text>
+    </string>
+    <string id="st_gwd_patches_order_offer">
+        <text>I need patches: %s. Bring them in %s, I will pay: %s.</text>
+    </string>
+    <string id="st_gwd_patches_order_descr">
+        <text>%s asks you to bring patches: %s. Time left: %s.</text>
+    </string>
+    <string id="st_gwd_patches_order_ready">
+        <text>The patches are collected. Take them to the client (%s): the reward - %s.</text>
+    </string>
+    <string id="st_gwd_patches_order_complete">
+        <text>All here. Take it, as we agreed.</text>
+    </string>
+    <string id="st_gwd_patches_order_abandon_reason">
+        <text>I cannot collect that many patches in time.</text>
+    </string>
+    <string id="st_gwd_patches_order_abandon_reply">
+        <text>Pity. Fine, I will find someone else.</text>
+    </string>
+    <string id="st_gwd_patches_order_refused">
+        <text>Wait... The order is no longer actual. Come back later, I will find another.</text>
+    </string>
+</string_table>

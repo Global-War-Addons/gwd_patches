@@ -1,0 +1,213 @@
+-- gwd_patches_dialog - the dialog "Turn in patches" (configs\gameplay\gwd_patches_dialogs.xml).
+--
+-- The player offers patches to a trader or a leader (gwd_patches_rules.npc_role). The flow:
+--   0  the player: "I want to turn in patches" - on_ask lists what may be turned in (gwd_patches_rules.turnin_offers:
+--      all the whole batches of 10 the player has, not of the player's own faction; no daily cap);
+--   1  the NPC asks which ones; the player picks a faction (slots 100..139, one per offer, script text with the
+--      count) or "All" (150, when there are two factions or more) or leaves (199);
+--   200 the NPC names the value of the deal and offers the rewards: money, medicine, food, ammo (210..213, the goods
+--      are picked when the patches are chosen, so the phrase shows exactly what is given); 219 - the player leaves;
+--   220 the deal is done (pay_* took the patches and gave the reward through gwd_patches_rules.apply).
+-- The draft lives only for the talk (no save). The phrases of the slots are fixed in the XML (the engine builds the tree
+-- once): SLOTS must not be less than the number of the slot phrases there.
+
+local SLOTS = 40
+
+-- {npc_id, recipient, role, offers, capped, sel, rewards, paid}
+local draft = nil
+
+local function npc_of(a, b)
+  return dialogs.who_is_npc(a, b)
+end
+
+-- The draft of this talk (the same NPC) or nil
+local function my_draft(a, b)
+  local npc = npc_of(a, b)
+  if draft and npc and draft.npc_id == npc:id() then
+    return draft
+  end
+  return nil
+end
+
+local function tr(id)
+  return game.translate_string(id)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- The dialog and the first phrase
+----------------------------------------------------------------------------------------------------------------------
+-- The phrase is offered when there is a batch to turn in
+function can_offer(a, b)
+  if not gwd_patches_rules.enabled() then
+    return false
+  end
+  local npc = npc_of(a, b)
+  if not npc or gwd_patches_rules.npc_role(npc) == nil then
+    return false
+  end
+  local offers, capped = gwd_patches_rules.turnin_offers(character_community(npc))
+  return #offers > 0 or capped
+end
+
+function on_ask(a, b)
+  draft = nil
+  local npc = npc_of(a, b)
+  local role = npc and gwd_patches_rules.npc_role(npc)
+  if not role then
+    return
+  end
+  local recipient = character_community(npc)
+  local offers, capped = gwd_patches_rules.turnin_offers(recipient)
+  draft = {npc_id = npc:id(), recipient = recipient, role = role, offers = offers, capped = capped}
+end
+
+-- The replies to phrase 0: the list, the daily cap, nothing (the patches went while talking)
+function r_list(a, b)
+  local d = my_draft(a, b)
+  return d ~= nil and #d.offers > 0
+end
+
+function r_limit(a, b)
+  local d = my_draft(a, b)
+  return d ~= nil and #d.offers == 0 and d.capped
+end
+
+function r_none(a, b)
+  return not (r_list(a, b) or r_limit(a, b))
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- The choice of the patches
+----------------------------------------------------------------------------------------------------------------------
+local function choose(d, list)
+  d.sel = gwd_patches_rules.make_selection(list, d.recipient)
+  d.rewards = d.sel.count > 0 and gwd_patches_rules.reward_options(d.sel) or {}
+  d.paid = false
+end
+
+local function slot_text(i)
+  local o = draft and draft.offers[i]
+  if not o then
+    return ""
+  end
+  return string.format(tr("st_gwd_patches_slot"), gwd_patches_rules.faction_name(o.faction), o.count, o.have)
+end
+
+-- c_slot_<i> / t_slot_<i> / pick_slot_<i>: the condition, the text and the action of the phrase of the i-th offer.
+-- Functions of the module (the engine finds them by the name "gwd_patches_dialog.<name>")
+local module = getfenv(1)
+for i = 1, SLOTS do
+  module["c_slot_" .. i] = function(a, b)
+    local d = my_draft(a, b)
+    return d ~= nil and d.offers[i] ~= nil
+  end
+  module["t_slot_" .. i] = function()
+    return slot_text(i)
+  end
+  module["pick_slot_" .. i] = function(a, b)
+    local d = my_draft(a, b)
+    if d and d.offers[i] then
+      choose(d, {d.offers[i]})
+    end
+  end
+end
+
+-- "All": every offer, shown when there are two factions or more
+function c_all(a, b)
+  local d = my_draft(a, b)
+  return d ~= nil and #d.offers > 1
+end
+
+function t_all()
+  if not draft then
+    return ""
+  end
+  local sel = gwd_patches_rules.make_selection(draft.offers, draft.recipient)
+  return string.format(tr("st_gwd_patches_slot_all"), sel.count)
+end
+
+function pick_all(a, b)
+  local d = my_draft(a, b)
+  if d then
+    choose(d, d.offers)
+  end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- The offer of the NPC and the choice of the reward
+----------------------------------------------------------------------------------------------------------------------
+function r_offer(a, b)
+  local d = my_draft(a, b)
+  return d ~= nil and d.sel ~= nil and d.sel.count > 0 and next(d.rewards) ~= nil
+end
+
+function r_no_offer(a, b)
+  return not r_offer(a, b)
+end
+
+function t_offer()
+  local sel = draft and draft.sel
+  if not sel then
+    return ""
+  end
+  return string.format(tr("st_gwd_patches_offer"), sel.count, sel.value)
+end
+
+-- The text of a reward: the money or the goods (the goods have no money of the rest)
+local function reward_text(kind)
+  local r = draft and draft.rewards and draft.rewards[kind]
+  if not r then
+    return ""
+  end
+  if kind == "money" then
+    return string.format(tr("st_gwd_patches_reward_money"), r.money)
+  end
+  local text = string.format(tr("st_gwd_patches_reward_" .. kind), gwd_patches_rules.goods_text(r.items))
+  if r.money > 0 then
+    text = text .. string.format(tr("st_gwd_patches_reward_rest"), r.money)
+  end
+  return text
+end
+
+local function can_reward(a, b, kind)
+  local d = my_draft(a, b)
+  return d ~= nil and d.rewards ~= nil and d.rewards[kind] ~= nil
+end
+
+-- The deal: the patches go, the reward of the kind is given (gwd_patches_rules.apply: money, items, goodwill, rumors,
+-- the news and the event of the turn-in)
+local function pay(a, b, kind)
+  local d = my_draft(a, b)
+  if not (d and d.sel and d.rewards and d.rewards[kind]) then
+    return
+  end
+  local res = gwd_patches_rules.build_result(d.sel, d.recipient, d.role, d.rewards[kind])
+  d.paid = gwd_patches_rules.apply(res, d.recipient) == true
+  d.rewards = {}
+end
+
+for _, kind in ipairs(gwd_patches_rules.REWARD_KINDS) do
+  module["c_reward_" .. kind] = function(a, b)
+    return can_reward(a, b, kind)
+  end
+  module["t_reward_" .. kind] = function()
+    return reward_text(kind)
+  end
+  module["pay_" .. kind] = function(a, b)
+    pay(a, b, kind)
+  end
+end
+
+-- The last reply: done, or nothing happened (the patches are gone from the inventory)
+function r_paid(a, b)
+  local d = my_draft(a, b)
+  return d ~= nil and d.paid == true
+end
+
+function r_not_paid(a, b)
+  return not r_paid(a, b)
+end
+
+function on_unload()
+  draft = nil
+end

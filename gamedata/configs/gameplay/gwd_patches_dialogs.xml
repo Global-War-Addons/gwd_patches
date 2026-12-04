@@ -1,0 +1,432 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Диалог аддона gwd_patches: «Сдать нашивки». Подключён в [dialogs] (configs\mod_system_gwd_patches.ltx) и дописан в
+     инфопоршень global_dialogs (mod_info_portions_gwd_patches.xml): кому показывать, решает предусловие
+     gwd_patches_dialog.can_offer (торговец или лидер, не враг, есть хотя бы 10 нашивок чужой группировки).
+     Порядок: 0 - игрок хочет сдать нашивки; 1 - НПС спрашивает какие; 100..139 - группировки (слоты, текст и условие
+     из скрипта, по одному на группировку с нашивками), 150 - «Все», 199 - уйти; 200 - НПС называет цену партии;
+     210..213 - награда (деньги, медицина, еда, патроны), 219 - отказаться; 220 - сделка. Ответ НПС - первая фраза, чьё
+     предусловие выполнено, поэтому у каждого ответа есть запасная фраза (иначе движок падает «No available phrase to
+     say»). Слотов здесь столько же, сколько SLOTS в gwd_patches_dialog.script. Текст - только id строк. -->
+<game_dialogs>
+  <dialog id="gwd_patches_turnin">
+    <precondition>gwd_patches_dialog.can_offer</precondition>
+    <phrase_list>
+      <!-- игрок: хочу сдать нашивки -->
+      <phrase id="0">
+        <text>st_gwd_patches_dialog_hand</text>
+        <action>gwd_patches_dialog.on_ask</action>
+        <next>1</next>
+        <next>2</next>
+        <next>9</next>
+      </phrase>
+      <!-- НПС: какие? (есть что сдать) -->
+      <phrase id="1">
+        <precondition>gwd_patches_dialog.r_list</precondition>
+        <text>st_gwd_patches_dialog_which</text>
+        <next>100</next>
+        <next>101</next>
+        <next>102</next>
+        <next>103</next>
+        <next>104</next>
+        <next>105</next>
+        <next>106</next>
+        <next>107</next>
+        <next>108</next>
+        <next>109</next>
+        <next>110</next>
+        <next>111</next>
+        <next>112</next>
+        <next>113</next>
+        <next>114</next>
+        <next>115</next>
+        <next>116</next>
+        <next>117</next>
+        <next>118</next>
+        <next>119</next>
+        <next>120</next>
+        <next>121</next>
+        <next>122</next>
+        <next>123</next>
+        <next>124</next>
+        <next>125</next>
+        <next>126</next>
+        <next>127</next>
+        <next>128</next>
+        <next>129</next>
+        <next>130</next>
+        <next>131</next>
+        <next>132</next>
+        <next>133</next>
+        <next>134</next>
+        <next>135</next>
+        <next>136</next>
+        <next>137</next>
+        <next>138</next>
+        <next>139</next>
+        <next>150</next>
+        <next>199</next>
+      </phrase>
+      <!-- НПС: суточный лимит -->
+      <phrase id="2">
+        <precondition>gwd_patches_dialog.r_limit</precondition>
+        <text>st_gwd_patches_dialog_reply_limit</text>
+      </phrase>
+      <!-- НПС: сдавать нечего (запасной ответ) -->
+      <phrase id="9">
+        <precondition>gwd_patches_dialog.r_none</precondition>
+        <text>st_gwd_patches_dialog_reply_none</text>
+      </phrase>
+      <!-- игрок: нашивки группировки (слоты 1..40) -->
+      <phrase id="100">
+        <precondition>gwd_patches_dialog.c_slot_1</precondition>
+        <script_text>gwd_patches_dialog.t_slot_1</script_text>
+        <action>gwd_patches_dialog.pick_slot_1</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="101">
+        <precondition>gwd_patches_dialog.c_slot_2</precondition>
+        <script_text>gwd_patches_dialog.t_slot_2</script_text>
+        <action>gwd_patches_dialog.pick_slot_2</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="102">
+        <precondition>gwd_patches_dialog.c_slot_3</precondition>
+        <script_text>gwd_patches_dialog.t_slot_3</script_text>
+        <action>gwd_patches_dialog.pick_slot_3</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="103">
+        <precondition>gwd_patches_dialog.c_slot_4</precondition>
+        <script_text>gwd_patches_dialog.t_slot_4</script_text>
+        <action>gwd_patches_dialog.pick_slot_4</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="104">
+        <precondition>gwd_patches_dialog.c_slot_5</precondition>
+        <script_text>gwd_patches_dialog.t_slot_5</script_text>
+        <action>gwd_patches_dialog.pick_slot_5</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="105">
+        <precondition>gwd_patches_dialog.c_slot_6</precondition>
+        <script_text>gwd_patches_dialog.t_slot_6</script_text>
+        <action>gwd_patches_dialog.pick_slot_6</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="106">
+        <precondition>gwd_patches_dialog.c_slot_7</precondition>
+        <script_text>gwd_patches_dialog.t_slot_7</script_text>
+        <action>gwd_patches_dialog.pick_slot_7</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="107">
+        <precondition>gwd_patches_dialog.c_slot_8</precondition>
+        <script_text>gwd_patches_dialog.t_slot_8</script_text>
+        <action>gwd_patches_dialog.pick_slot_8</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="108">
+        <precondition>gwd_patches_dialog.c_slot_9</precondition>
+        <script_text>gwd_patches_dialog.t_slot_9</script_text>
+        <action>gwd_patches_dialog.pick_slot_9</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="109">
+        <precondition>gwd_patches_dialog.c_slot_10</precondition>
+        <script_text>gwd_patches_dialog.t_slot_10</script_text>
+        <action>gwd_patches_dialog.pick_slot_10</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="110">
+        <precondition>gwd_patches_dialog.c_slot_11</precondition>
+        <script_text>gwd_patches_dialog.t_slot_11</script_text>
+        <action>gwd_patches_dialog.pick_slot_11</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="111">
+        <precondition>gwd_patches_dialog.c_slot_12</precondition>
+        <script_text>gwd_patches_dialog.t_slot_12</script_text>
+        <action>gwd_patches_dialog.pick_slot_12</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="112">
+        <precondition>gwd_patches_dialog.c_slot_13</precondition>
+        <script_text>gwd_patches_dialog.t_slot_13</script_text>
+        <action>gwd_patches_dialog.pick_slot_13</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="113">
+        <precondition>gwd_patches_dialog.c_slot_14</precondition>
+        <script_text>gwd_patches_dialog.t_slot_14</script_text>
+        <action>gwd_patches_dialog.pick_slot_14</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="114">
+        <precondition>gwd_patches_dialog.c_slot_15</precondition>
+        <script_text>gwd_patches_dialog.t_slot_15</script_text>
+        <action>gwd_patches_dialog.pick_slot_15</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="115">
+        <precondition>gwd_patches_dialog.c_slot_16</precondition>
+        <script_text>gwd_patches_dialog.t_slot_16</script_text>
+        <action>gwd_patches_dialog.pick_slot_16</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="116">
+        <precondition>gwd_patches_dialog.c_slot_17</precondition>
+        <script_text>gwd_patches_dialog.t_slot_17</script_text>
+        <action>gwd_patches_dialog.pick_slot_17</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="117">
+        <precondition>gwd_patches_dialog.c_slot_18</precondition>
+        <script_text>gwd_patches_dialog.t_slot_18</script_text>
+        <action>gwd_patches_dialog.pick_slot_18</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="118">
+        <precondition>gwd_patches_dialog.c_slot_19</precondition>
+        <script_text>gwd_patches_dialog.t_slot_19</script_text>
+        <action>gwd_patches_dialog.pick_slot_19</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="119">
+        <precondition>gwd_patches_dialog.c_slot_20</precondition>
+        <script_text>gwd_patches_dialog.t_slot_20</script_text>
+        <action>gwd_patches_dialog.pick_slot_20</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="120">
+        <precondition>gwd_patches_dialog.c_slot_21</precondition>
+        <script_text>gwd_patches_dialog.t_slot_21</script_text>
+        <action>gwd_patches_dialog.pick_slot_21</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="121">
+        <precondition>gwd_patches_dialog.c_slot_22</precondition>
+        <script_text>gwd_patches_dialog.t_slot_22</script_text>
+        <action>gwd_patches_dialog.pick_slot_22</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="122">
+        <precondition>gwd_patches_dialog.c_slot_23</precondition>
+        <script_text>gwd_patches_dialog.t_slot_23</script_text>
+        <action>gwd_patches_dialog.pick_slot_23</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="123">
+        <precondition>gwd_patches_dialog.c_slot_24</precondition>
+        <script_text>gwd_patches_dialog.t_slot_24</script_text>
+        <action>gwd_patches_dialog.pick_slot_24</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="124">
+        <precondition>gwd_patches_dialog.c_slot_25</precondition>
+        <script_text>gwd_patches_dialog.t_slot_25</script_text>
+        <action>gwd_patches_dialog.pick_slot_25</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="125">
+        <precondition>gwd_patches_dialog.c_slot_26</precondition>
+        <script_text>gwd_patches_dialog.t_slot_26</script_text>
+        <action>gwd_patches_dialog.pick_slot_26</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="126">
+        <precondition>gwd_patches_dialog.c_slot_27</precondition>
+        <script_text>gwd_patches_dialog.t_slot_27</script_text>
+        <action>gwd_patches_dialog.pick_slot_27</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="127">
+        <precondition>gwd_patches_dialog.c_slot_28</precondition>
+        <script_text>gwd_patches_dialog.t_slot_28</script_text>
+        <action>gwd_patches_dialog.pick_slot_28</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="128">
+        <precondition>gwd_patches_dialog.c_slot_29</precondition>
+        <script_text>gwd_patches_dialog.t_slot_29</script_text>
+        <action>gwd_patches_dialog.pick_slot_29</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="129">
+        <precondition>gwd_patches_dialog.c_slot_30</precondition>
+        <script_text>gwd_patches_dialog.t_slot_30</script_text>
+        <action>gwd_patches_dialog.pick_slot_30</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="130">
+        <precondition>gwd_patches_dialog.c_slot_31</precondition>
+        <script_text>gwd_patches_dialog.t_slot_31</script_text>
+        <action>gwd_patches_dialog.pick_slot_31</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="131">
+        <precondition>gwd_patches_dialog.c_slot_32</precondition>
+        <script_text>gwd_patches_dialog.t_slot_32</script_text>
+        <action>gwd_patches_dialog.pick_slot_32</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="132">
+        <precondition>gwd_patches_dialog.c_slot_33</precondition>
+        <script_text>gwd_patches_dialog.t_slot_33</script_text>
+        <action>gwd_patches_dialog.pick_slot_33</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="133">
+        <precondition>gwd_patches_dialog.c_slot_34</precondition>
+        <script_text>gwd_patches_dialog.t_slot_34</script_text>
+        <action>gwd_patches_dialog.pick_slot_34</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="134">
+        <precondition>gwd_patches_dialog.c_slot_35</precondition>
+        <script_text>gwd_patches_dialog.t_slot_35</script_text>
+        <action>gwd_patches_dialog.pick_slot_35</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="135">
+        <precondition>gwd_patches_dialog.c_slot_36</precondition>
+        <script_text>gwd_patches_dialog.t_slot_36</script_text>
+        <action>gwd_patches_dialog.pick_slot_36</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="136">
+        <precondition>gwd_patches_dialog.c_slot_37</precondition>
+        <script_text>gwd_patches_dialog.t_slot_37</script_text>
+        <action>gwd_patches_dialog.pick_slot_37</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="137">
+        <precondition>gwd_patches_dialog.c_slot_38</precondition>
+        <script_text>gwd_patches_dialog.t_slot_38</script_text>
+        <action>gwd_patches_dialog.pick_slot_38</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="138">
+        <precondition>gwd_patches_dialog.c_slot_39</precondition>
+        <script_text>gwd_patches_dialog.t_slot_39</script_text>
+        <action>gwd_patches_dialog.pick_slot_39</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <phrase id="139">
+        <precondition>gwd_patches_dialog.c_slot_40</precondition>
+        <script_text>gwd_patches_dialog.t_slot_40</script_text>
+        <action>gwd_patches_dialog.pick_slot_40</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <!-- игрок: все нашивки сразу -->
+      <phrase id="150">
+        <precondition>gwd_patches_dialog.c_all</precondition>
+        <script_text>gwd_patches_dialog.t_all</script_text>
+        <action>gwd_patches_dialog.pick_all</action>
+        <next>200</next>
+        <next>201</next>
+      </phrase>
+      <!-- игрок: уйти -->
+      <phrase id="199">
+        <text>st_gwd_patches_dialog_later</text>
+      </phrase>
+      <!-- НПС: цена партии, что взамен -->
+      <phrase id="200">
+        <precondition>gwd_patches_dialog.r_offer</precondition>
+        <script_text>gwd_patches_dialog.t_offer</script_text>
+        <next>210</next>
+        <next>211</next>
+        <next>212</next>
+        <next>213</next>
+        <next>219</next>
+      </phrase>
+      <!-- НПС: запасной ответ -->
+      <phrase id="201">
+        <precondition>gwd_patches_dialog.r_no_offer</precondition>
+        <text>st_gwd_patches_dialog_reply_none</text>
+      </phrase>
+      <!-- игрок: награда (деньги, медицина, еда, патроны) -->
+      <phrase id="210">
+        <precondition>gwd_patches_dialog.c_reward_money</precondition>
+        <script_text>gwd_patches_dialog.t_reward_money</script_text>
+        <action>gwd_patches_dialog.pay_money</action>
+        <next>220</next>
+        <next>221</next>
+      </phrase>
+      <phrase id="211">
+        <precondition>gwd_patches_dialog.c_reward_medicine</precondition>
+        <script_text>gwd_patches_dialog.t_reward_medicine</script_text>
+        <action>gwd_patches_dialog.pay_medicine</action>
+        <next>220</next>
+        <next>221</next>
+      </phrase>
+      <phrase id="212">
+        <precondition>gwd_patches_dialog.c_reward_food</precondition>
+        <script_text>gwd_patches_dialog.t_reward_food</script_text>
+        <action>gwd_patches_dialog.pay_food</action>
+        <next>220</next>
+        <next>221</next>
+      </phrase>
+      <phrase id="213">
+        <precondition>gwd_patches_dialog.c_reward_ammo</precondition>
+        <script_text>gwd_patches_dialog.t_reward_ammo</script_text>
+        <action>gwd_patches_dialog.pay_ammo</action>
+        <next>220</next>
+        <next>221</next>
+      </phrase>
+      <!-- игрок: передумал -->
+      <phrase id="219">
+        <text>st_gwd_patches_dialog_changed_mind</text>
+      </phrase>
+      <!-- НПС: сделка -->
+      <phrase id="220">
+        <precondition>gwd_patches_dialog.r_paid</precondition>
+        <text>st_gwd_patches_dialog_reply_ok</text>
+      </phrase>
+      <!-- НПС: нашивок уже нет -->
+      <phrase id="221">
+        <precondition>gwd_patches_dialog.r_not_paid</precondition>
+        <text>st_gwd_patches_dialog_reply_none</text>
+      </phrase>
+    </phrase_list>
+  </dialog>
+</game_dialogs>

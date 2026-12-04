@@ -1,0 +1,25 @@
+; Манифест аддона. Тот же файл кладётся в корень пакета (zip) каждой версии.
+; Формат и поля: wiki/doc/plugins/manifest.md. Комментарий - от ";" или "//" до конца строки
+; (движок режет "//" везде, поэтому ссылок https:// в этом файле нет - они в catalog/catalog.ltx).
+;
+; gwd_patches - награды за нашивки группировок: сдача нашивок чужих группировок десятками торговцу или лидеру в
+; диалоге (выбор группировки или «Все», награда на выбор: деньги, медикаменты, еда, патроны; репутация у
+; принимающей группировки), заказы «принеси N нашивок», премия торговца за нашивки врагов.
+
+[addon]
+id       = gwd_patches  ; = имя репо: a-z 0-9 _, до 64 символов; префикс gwd_ - аддоны команды. В логе - [addon:gwd_patches].
+                        ; С него начинаются имена скриптов, заданий, строк, опций аддона
+version  = 0.2.0        ; MAJOR.MINOR.PATCH; релиз этой версии - тег v0.2.0
+type     = script       ; content | graphics | audio | script | ui | localization | library | location
+api_min  = 0.1.0        ; версия API аддонов, под которую написан КОД аддона
+game     = Global-War-Dev ; релизы игры, для которых аддон: лаунчер ставит его только туда
+; depends      =
+; load_after   =
+
+[capabilities]
+; fs_write   ; io.open на запись, os.remove/rename, lfs.mkdir ...
+; ffi        ; ffi.*, package.loadlib
+; os_exec    ; os.execute, io.popen
+
+[lua]                   ; Lua-часть, которую движок запускает сам
+entry = gwd_patches_main ; gamedata\scripts\gwd_patches_main.script с функцией on_load(ctx)

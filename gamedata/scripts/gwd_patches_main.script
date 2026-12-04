@@ -1,0 +1,98 @@
+-- gwd_patches_main - точка входа аддона gwd_patches: награды за нашивки группировок.
+--
+-- Что делает аддон:
+--   - диалог «Сдать нашивки» у торговцев и лидеров (gwd_patches_dialog + configs\gameplay\gwd_patches_dialogs.xml):
+--     нашивки чужих группировок сдаются десятками (группировка на выбор или все), награда на выбор - деньги,
+--     медикаменты, еда или патроны, плюс репутация у группировки получателя; своя группировка игрока не сдаётся;
+--   - правила наград - configs\gwd_patches\gwd_patches.ltx (класс отношения нашивки к получателю: own / friend /
+--     neutral / enemy, значения по умолчанию, переопределение по группировке; пользовательские группировки
+--     faction_1..faction_10 попадают в общие правила) - расчёт в gwd_patches_rules;
+--   - антифарм: суточный лимит нашивок на получателя (опция, сейв addons.state), награда за свою нашивку получателя
+--     не больше её цены;
+--   - заказы «принеси N нашивок X» (gwd_patches_tasks, addons.register_task_slots);
+--   - премия торговца за нашивки врагов в обычной торговле (событие шины trade_on_item_price; нужна сборка движка с
+--     этим событием - без неё премии нет, остальное работает).
+--
+-- Выпадение нашивок с убитых НПС пользовательских группировок - правка базы (death_manager.script), не этот аддон.
+-- Подписки модулей аддона (RegisterScriptCallback) addon_reload снимает сам; on_unload сбрасывает кэши и черновики.
+-- Логи - utils.debug (видны при запуске с -logs или -dbgdev), строки начинаются с [addon:gwd_patches].
+-- Весь текст для игрока - id строк из gamedata\configs\text\<язык>\st_gwd_patches.xml.
+
+local ADDON_ID = "gwd_patches"
+
+-- Вкладка настроек: подпись кнопки - ui_mm_<id вкладки>, значения - axr_options.ltx, секция [gwd_patches]
+local OPT_TAB_ORDER = 976
+
+local function log(fmt, ...)
+  utils.debug("[addon:" .. ADDON_ID .. "] " .. fmt, ...)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Премия торговца: он покупает у игрока нашивку врага своей группировки дороже
+----------------------------------------------------------------------------------------------------------------------
+-- Зовётся на каждую ячейку окна торговли: только дешёвые проверки (кэши секции и правила), без чтения ini и random -
+-- цена в окне и при оплате должна быть одной и той же
+local function on_item_price(item, partner, actor_buys, price, flags)
+  if actor_buys or not (item and partner and flags) or type(flags.ret_value) ~= "number" then
+    return
+  end
+  local owner = gwd_patches_rules.patch_faction(item:section())
+  if not owner then
+    return
+  end
+  if not gwd_patches_rules.enabled() or gwd_patches_rules.opt(gwd_patches_rules.OPT_TRADER_BONUS) == false then
+    return
+  end
+  local recipient = partner:character_community()
+  if not recipient then
+    return
+  end
+  local bonus = gwd_patches_rules.trade_bonus(recipient, owner)
+  if bonus > 0 then
+    -- ret_value уже содержит цену движка или другого подписчика: надбавки аддонов складываются
+    flags.ret_value = math.floor(flags.ret_value * (1 + bonus))
+  end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Точка входа
+----------------------------------------------------------------------------------------------------------------------
+-- on_load вызывает движок в каждом Lua-состоянии, до постройки меню и ПДА: здесь только регистрации
+function on_load(ctx)
+  log("on_load: version %s, path %s", ctx.version, ctx.path)
+
+  addons.options.register_tab({id = gwd_patches_rules.OPT_TAB, order = OPT_TAB_ORDER})
+  local tab = gwd_patches_rules.OPT_TAB
+  addons.options.register(tab, {id = gwd_patches_rules.OPT_ENABLED, typ = "check", default = true})
+  addons.options.register(tab, {id = gwd_patches_rules.OPT_MONEY, typ = "track", default = 100, min = 0, max = 300,
+    step = 10, value_display = true})
+  addons.options.register(tab, {id = gwd_patches_rules.OPT_REP, typ = "track", default = 100, min = 0, max = 300,
+    step = 10, value_display = true})
+  addons.options.register(tab, {id = gwd_patches_rules.OPT_TRADER_BONUS, typ = "check", default = true})
+  addons.options.register(tab, {id = gwd_patches_rules.OPT_RUMOR, typ = "check", default = true})
+  addons.options.register(tab, {id = gwd_patches_rules.OPT_TASKS, typ = "check", default = true})
+  addons.options.register(tab, {id = gwd_patches_rules.OPT_ACTOR_REP, typ = "check", default = false})
+
+  gwd_patches_rules.init_state(ctx)
+  gwd_patches_tasks.register(ctx)
+end
+
+-- Движок зовёт on_game_start у всех модулей аддона до загрузки сейва
+function on_game_start()
+  gwd_patches_rules.validate()
+  -- The event of a turn-in (gwd_skills gives experience on it; without a subscriber it costs nothing)
+  event_bus.declare(gwd_patches_rules.EVENT_TURNIN, "sI")
+
+  -- Премия торговца требует события trade_on_item_price (пересборка движка): нет события - тихо без премии
+  if addons.has_engine_event and addons.has_engine_event("trade_on_item_price") then
+    RegisterScriptCallback("trade_on_item_price", on_item_price)
+  else
+    log("trade_on_item_price is not sent by this engine: the trader bonus is off")
+  end
+end
+
+-- Конец Lua-состояния и addon_reload: подписки снимает движок, мы сбрасываем свои кэши и черновики
+function on_unload(ctx)
+  gwd_patches_rules.on_unload()
+  gwd_patches_dialog.on_unload()
+end

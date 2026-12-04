@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!--
+  Строки аддона gwd_patches (русский). Движок читает все text\<язык>\*.xml всех слоёв сам - список файлов не нужен.
+  Те же id должны быть в text\eng\: отката на другой язык нет, без строки игра покажет её id.
+-->
+<string_table>
+    <!-- Вкладка настроек и опции: подпись ui_mm_<id>, подсказка ui_mm_<id>_hint -->
+    <string id="ui_mm_gwd_patches">
+        <text>Нашивки</text>
+    </string>
+    <string id="ui_mm_gwd_patches_enabled">
+        <text>Сдача нашивок и награды</text>
+    </string>
+    <string id="ui_mm_gwd_patches_enabled_hint">
+        <text>Торговцы и лидеры принимают нашивки чужих группировок десятками - за деньги, медикаменты, еду или патроны на выбор. Выключено: диалога сдачи и заказов нет.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_money_mult">
+        <text>Цена нашивок (в процентах)</text>
+    </string>
+    <string id="ui_mm_gwd_patches_money_mult_hint">
+        <text>Множитель цены нашивок при сдаче - и деньгами, и товаром: 100 - как в настройках аддона.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_rep_mult">
+        <text>Награда репутацией (в процентах)</text>
+    </string>
+    <string id="ui_mm_gwd_patches_rep_mult_hint">
+        <text>Множитель репутации (отношения группировки принимающего к игроку) за нашивки: 100 - как в настройках аддона.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_trader_bonus">
+        <text>Премия торговца за нашивки врагов</text>
+    </string>
+    <string id="ui_mm_gwd_patches_trader_bonus_hint">
+        <text>В обычной торговле торговец платит больше за нашивки врагов своей группировки. Нужен движок с событием цены в торговле.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_rumor">
+        <text>Слух: сдача чужих нашивок злит владельцев</text>
+    </string>
+    <string id="ui_mm_gwd_patches_rumor_hint">
+        <text>Сдавая нашивки группировки её врагу, можно слегка испортить отношение этой группировки к вам.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_tasks">
+        <text>Заказы на нашивки</text>
+    </string>
+    <string id="ui_mm_gwd_patches_tasks_hint">
+        <text>Торговцы и лидеры просят принести несколько нашивок чужой группировки за награду побольше.</text>
+    </string>
+    <string id="ui_mm_gwd_patches_actor_rep">
+        <text>Менять и личную репутацию</text>
+    </string>
+    <string id="ui_mm_gwd_patches_actor_rep_hint">
+        <text>Кроме отношения группировки, сдача нашивок меняет личную репутацию игрока. По умолчанию выключено.</text>
+    </string>
+
+    <!-- Диалог сдачи -->
+    <string id="st_gwd_patches_dialog_hand">
+        <text>Хочу сдать нашивки.</text>
+    </string>
+    <string id="st_gwd_patches_dialog_which">
+        <text>Показывай. Беру только десятками - чьи сдаёшь?</text>
+    </string>
+    <!-- Группировка в списке: %s - название, %d - сколько сдать (целые десятки), %d - сколько в рюкзаке -->
+    <string id="st_gwd_patches_slot">
+        <text>Нашивки %s: %d шт. (в рюкзаке %d)</text>
+    </string>
+    <string id="st_gwd_patches_slot_all">
+        <text>Все сразу: %d шт.</text>
+    </string>
+    <string id="st_gwd_patches_dialog_later">
+        <text>Пожалуй, в другой раз.</text>
+    </string>
+    <!-- %d - сколько нашивок, %d - цена партии, руб. -->
+    <string id="st_gwd_patches_offer">
+        <text>%d нашивок... Тянет рублей на %d. Чем возьмёшь?</text>
+    </string>
+    <string id="st_gwd_patches_reward_money">
+        <text>Деньгами: %d руб.</text>
+    </string>
+    <!-- %s - список предметов -->
+    <string id="st_gwd_patches_reward_medicine">
+        <text>Медикаментами: %s</text>
+    </string>
+    <string id="st_gwd_patches_reward_food">
+        <text>Едой: %s</text>
+    </string>
+    <string id="st_gwd_patches_reward_ammo">
+        <text>Патронами: %s</text>
+    </string>
+    <!-- Доплата деньгами к товару: %d - руб. -->
+    <string id="st_gwd_patches_reward_rest">
+        <text> и %d руб.</text>
+    </string>
+    <string id="st_gwd_patches_dialog_changed_mind">
+        <text>Передумал.</text>
+    </string>
+    <string id="st_gwd_patches_dialog_reply_ok">
+        <text>По рукам. Забирай.</text>
+    </string>
+    <string id="st_gwd_patches_dialog_reply_none">
+        <text>Нечего сдавать.</text>
+    </string>
+    <string id="st_gwd_patches_dialog_reply_limit">
+        <text>На сегодня хватит, нашивок мы больше не берём. Заходи завтра.</text>
+    </string>
+    <!-- Предмет и количество в списке награды: %s - название, %d - штук -->
+    <string id="st_gwd_patches_item_count">
+        <text>%s x%d</text>
+    </string>
+
+    <!-- Новости: %s - группировки и количество, %s - награда -->
+    <string id="st_gwd_patches_news_title">
+        <text>Нашивки</text>
+    </string>
+    <string id="st_gwd_patches_news_body">
+        <text>Сдано нашивок: %s. Получено: %s.</text>
+    </string>
+    <string id="st_gwd_patches_rumor">
+        <text>Слух: %s узнали, что вы сдаёте их нашивки.</text>
+    </string>
+    <string id="st_gwd_patches_money">
+        <text>%s руб.</text>
+    </string>
+    <string id="st_gwd_patches_goodwill">
+        <text>репутация у «%s»: %+d</text>
+    </string>
+    <string id="st_gwd_patches_nothing">
+        <text>благодарность</text>
+    </string>
+    <string id="st_gwd_patches_more">
+        <text>и ещё групп: %d</text>
+    </string>
+
+    <!-- Заказы «принеси N нашивок X» -->
+    <string id="st_gwd_patches_order_name">
+        <text>Заказ на нашивки</text>
+    </string>
+    <string id="st_gwd_patches_order_title">
+        <text>Заказ: нашивки «%s»</text>
+    </string>
+    <string id="st_gwd_patches_order_npc">
+        <text>Заказчик</text>
+    </string>
+    <string id="st_gwd_patches_order_item">
+        <text>%d шт. «%s» (группировка «%s»)</text>
+    </string>
+    <string id="st_gwd_patches_order_rep">
+        <text>репутация у «%s»</text>
+    </string>
+    <string id="st_gwd_patches_order_offer">
+        <text>Нужны нашивки: %s. Принеси за %s, заплачу: %s.</text>
+    </string>
+    <string id="st_gwd_patches_order_descr">
+        <text>%s просит принести нашивки: %s. Осталось времени: %s.</text>
+    </string>
+    <string id="st_gwd_patches_order_ready">
+        <text>Нашивки собраны. Отнесите их заказчику (%s): награда - %s.</text>
+    </string>
+    <string id="st_gwd_patches_order_complete">
+        <text>Все на месте. Держи, как договаривались.</text>
+    </string>
+    <string id="st_gwd_patches_order_abandon_reason">
+        <text>Не успеваю собрать столько нашивок.</text>
+    </string>
+    <string id="st_gwd_patches_order_abandon_reply">
+        <text>Жаль. Ладно, найду другого.</text>
+    </string>
+    <string id="st_gwd_patches_order_refused">
+        <text>Стой... Заказ уже не актуален. Зайди позже, подберу другой.</text>
+    </string>
+</string_table>

@@ -1,0 +1,826 @@
+-- gwd_patches_rules - правила наград за нашивки: чтение gwd_patches.ltx, класс отношения, расчёт и выдача награды.
+--
+-- Нашивка - предмет, секция <группировка>_patch (item_class = outfit_patch, configs\misc\items\patches.ltx); так же
+-- называются секции пользовательских группировок faction_1..faction_10, поэтому отдельного списка нет: группировка
+-- нашивки = имя секции без суффикса "_patch". Получатель - НПС (торговец или лидер): награда считается по ЕГО
+-- группировке и по тому, как она относится к группировке нашивки (own / friend / neutral / enemy). Группировку
+-- игрока НЕ используем: она меняется нашивкой на костюме (SW_patch.script).
+--
+-- Репутация = goodwill группировки получателя (addons.tasks.change_goodwill -> game_relations.change_factions_community_num);
+-- личную репутацию игрока (db.actor:change_character_reputation) даёт только опция gwd_patches_actor_rep.
+--
+-- Сейв (addons.state, ключ gwd_patches): totals[группировка] - сколько нашивок сдано всего (для будущей коллекции),
+-- daily = {day, counts[получатель]} - суточный лимит. Время - только число-день (CTime в сейв не пишем).
+--
+-- Модуль не регистрирует подписок, его on_load зовёт gwd_patches_main.
+
+local ADDON_ID = "gwd_patches"
+local CONFIG_FILE = "gwd_patches\\gwd_patches.ltx"
+
+-- Вкладка настроек и id опций (ключ addons.options.get: "<вкладка>:<id>")
+OPT_TAB = "gwd_patches"
+OPT_ENABLED = "gwd_patches_enabled"
+OPT_MONEY = "gwd_patches_money_mult"      -- проценты
+OPT_REP = "gwd_patches_rep_mult"          -- проценты
+OPT_TRADER_BONUS = "gwd_patches_trader_bonus"
+OPT_RUMOR = "gwd_patches_rumor"
+OPT_TASKS = "gwd_patches_tasks"
+OPT_ACTOR_REP = "gwd_patches_actor_rep"   -- вместе с goodwill менять личную репутацию игрока
+
+-- Event of the bus: patches were turned in (recipient faction, how many); declared in gwd_patches_main.on_game_start
+EVENT_TURNIN = "gwd_patches_on_turnin"
+
+-- Пороги отношения групп (как в wiki: враг <= -1000, друг >= 1000)
+local FRIEND_LIMIT = 1000
+local ENEMY_LIMIT = -1000
+
+-- Размер репутации игрока за одно очко goodwill, когда включена опция gwd_patches_actor_rep
+local ACTOR_REP_PER_GOODWILL = 1
+
+local st -- объект сохранения (addons.state)
+
+local function log(fmt, ...)
+  utils.debug("[addon:" .. ADDON_ID .. "] rules: " .. fmt, ...)
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Опции
+----------------------------------------------------------------------------------------------------------------------
+function opt(id)
+  return addons.options.get(OPT_TAB .. ":" .. id)
+end
+
+function enabled()
+  return opt(OPT_ENABLED) ~= false
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Сейв
+----------------------------------------------------------------------------------------------------------------------
+-- Вызывается из on_load аддона: объект сохранения - один на Lua-состояние
+function init_state(ctx)
+  st = addons.state(ctx.id, {
+    version = 1,
+    default = function()
+      return {totals = {}, daily = {day = 0, counts = {}}}
+    end
+  })
+end
+
+-- Таблица данных (data() брать каждый раз: после load_state это другая таблица). Поля досоздаём - блок сейва мог
+-- быть записан старой версией
+local function data()
+  if not st then
+    return nil
+  end
+  local d = st:data()
+  d.totals = d.totals or {}
+  d.daily = d.daily or {day = 0, counts = {}}
+  d.daily.counts = d.daily.counts or {}
+  return d
+end
+
+-- Номер игрового дня числом (не календарный счёт, но растёт на единицу за сутки в пределах месяца и не убывает)
+local function game_day()
+  local t = utils.CTime_to_table(game.get_game_time())
+  return t.Y * 372 + t.M * 31 + t.D
+end
+
+-- Сколько нашивок получатель уже принял сегодня
+function daily_taken(recipient)
+  local d = data()
+  if not d then
+    return 0
+  end
+  local day = game_day()
+  if d.daily.day ~= day then
+    d.daily = {day = day, counts = {}}
+  end
+  return d.daily.counts[recipient] or 0
+end
+
+local function daily_add(recipient, n)
+  local d = data()
+  if not d then
+    return
+  end
+  daily_taken(recipient) -- сбросит счётчик, если день сменился
+  d.daily.counts[recipient] = (d.daily.counts[recipient] or 0) + n
+end
+
+-- Сколько всего нашивок группировки сдано (для вех и коллекции - в следующих версиях)
+function total_turned_in(faction)
+  local d = data()
+  return d and d.totals[faction] or 0
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Нашивки и группировки
+----------------------------------------------------------------------------------------------------------------------
+-- section -> группировка или false: кэш (секции system.ltx в игре не меняются)
+local patch_cache = {}
+
+-- Группировка нашивки по секции предмета или nil, если это не нашивка
+function patch_faction(section)
+  if type(section) ~= "string" then
+    return nil
+  end
+  local f = patch_cache[section]
+  if f == nil then
+    f = false
+    if string.find(section, "_patch$") then
+      local ini = system_ini()
+      if ini:section_exist(section) and ini:r_string_ex(section, "item_class") == "outfit_patch" then
+        f = (string.gsub(section, "_patch$", ""))
+      end
+    end
+    patch_cache[section] = f
+  end
+  return f or nil
+end
+
+-- Группировка участвует в игре: пользовательский слот (faction_N) должен быть создан и включён в редакторе фракций,
+-- иначе его нашивки (из тайников, купленные) не принимаются. Базовые группировки - всегда
+function faction_playable(faction)
+  if string.find(faction, "^faction_%d+$") then
+    local api = ui_mm_faction_editor
+    if api and api.IsFactionPlayable then
+      return api.IsFactionPlayable(faction) and true or false
+    end
+  end
+  return true
+end
+
+-- Имя группировки для игрока (редактор фракций знает и базовые, и пользовательские)
+function faction_name(faction)
+  local api = ui_mm_faction_editor
+  local name = api and api.GetName and api.GetName(faction)
+  if type(name) == "string" and name ~= "" then
+    return name
+  end
+  return faction
+end
+
+-- Класс отношения нашивки группировки owner к получателю recipient: "own" | "friend" | "enemy" | "neutral"
+function relation_class(recipient, owner)
+  if recipient == owner then
+    return "own"
+  end
+  local rel = game_relations.get_factions_community(recipient, owner)
+  if rel == nil then
+    return "neutral"
+  end
+  if rel <= ENEMY_LIMIT then
+    return "enemy"
+  end
+  if rel >= FRIEND_LIMIT then
+    return "friend"
+  end
+  return "neutral"
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Правила из gwd_patches.ltx
+----------------------------------------------------------------------------------------------------------------------
+local function cfg()
+  return utils.ini_cached(CONFIG_FILE)
+end
+
+-- Первое значение поля по цепочке секций (секция есть и в ней есть строка), иначе def
+local function field(chain, key, def, getter)
+  local ini = cfg()
+  for i = 1, #chain do
+    local s = chain[i]
+    if ini:section_exist(s) and ini:line_exist(s, key) then
+      return getter(ini, s, key, def)
+    end
+  end
+  return def
+end
+
+local function get_num(ini, s, key, def)
+  return ini:r_float_ex(s, key, def)
+end
+
+local function get_bool(ini, s, key, def)
+  return ini:r_bool_ex(s, key, def)
+end
+
+local function get_str(ini, s, key, def)
+  return ini:r_string_ex(s, key) or def
+end
+
+-- Правило для пары (получатель, класс): таблица чисел. Кэш: в горячем пути торговли ini не читаем
+local rule_cache = {}
+
+function rule(recipient, class)
+  local key = recipient .. "|" .. class
+  local r = rule_cache[key]
+  if r then
+    return r
+  end
+  -- Порядок поиска: <получатель>_class_<класс> -> class_<класс> -> <получатель> -> default
+  local chain = {recipient .. "_class_" .. class, "class_" .. class, recipient, "default"}
+  r = {
+    accept = field(chain, "accept", true, get_bool),
+    money = field(chain, "money", 0, get_num),
+    goodwill = field(chain, "goodwill", 0, get_num),
+    money_mult = field(chain, "money_mult", 1, get_num),
+    goodwill_mult = field(chain, "goodwill_mult", 1, get_num),
+    trade_bonus = field(chain, "trade_bonus", 0, get_num),
+    rumor_chance = field(chain, "rumor_chance", 0, get_num),
+    rumor_batch = math.max(1, field(chain, "rumor_batch", 5, get_num)),
+    rumor_goodwill = field(chain, "rumor_goodwill", 0, get_num)
+  }
+  rule_cache[key] = r
+  return r
+end
+
+-- Правило роли получателя ("trader" | "leader"): множители поверх правила класса и награда предметами (лидер)
+local role_cache = {}
+
+function role_rule(role)
+  local r = role_cache[role]
+  if r then
+    return r
+  end
+  local chain = {"role_" .. role}
+  r = {
+    money_mult = field(chain, "money_mult", 1, get_num),
+    goodwill_mult = field(chain, "goodwill_mult", 1, get_num),
+    item_chance = field(chain, "item_chance", 0, get_num),
+    item_batch = math.max(1, field(chain, "item_batch", 5, get_num)),
+    items = {}
+  }
+  local ini = system_ini()
+  for _, name in ipairs(alun_utils.str_explode(field(chain, "items", "", get_str), ",") or {}) do
+    name = string.gsub(name, "^%s+", "")
+    name = string.gsub(name, "%s+$", "")
+    -- секции, которых нет в игре, пропускаем
+    if name ~= "" and ini:section_exist(name) then
+      r.items[#r.items + 1] = name
+    end
+  end
+  role_cache[role] = r
+  return r
+end
+
+function settings_bool(key, def)
+  return field({"settings"}, key, def, get_bool)
+end
+
+function settings_num(key, def)
+  return field({"settings"}, key, def, get_num)
+end
+
+-- Параметры заказов ([order])
+function order_num(key, def)
+  return field({"order"}, key, def, get_num)
+end
+
+-- Премия торговца в обычной торговле (доля цены) за нашивку группировки owner у получателя recipient; 0 - нет
+local bonus_cache = {}
+
+function trade_bonus(recipient, owner)
+  local key = recipient .. "|" .. owner
+  local b = bonus_cache[key]
+  if b == nil then
+    b = rule(recipient, relation_class(recipient, owner)).trade_bonus
+    bonus_cache[key] = b
+  end
+  return b
+end
+
+-- Мягкая проверка конфига при загрузке: деньги за свою нашивку не должны быть больше её цены (иначе покупка у торговца
+-- и сдача ему же окупались бы)
+function validate()
+  local own = rule("default", "own")
+  local cost = system_ini():r_float_ex("stalker_patch", "cost", 0)
+  if cost > 0 and own.money * own.money_mult > cost then
+    utils.warn("[addon:%s] class_own money %s is above the cost of a patch %s: buy and turn in would pay off",
+      ADDON_ID, tostring(own.money), tostring(cost))
+  end
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Получатель
+----------------------------------------------------------------------------------------------------------------------
+-- Роль получателя ("trader" | "leader") или nil, если НПС нашивки не принимает: нет, мёртв, ранен, враг игроку,
+-- зомбированный, особый режим игры (нашивки там отключены базой), сюжетный (если не разрешено в [settings])
+function npc_role(npc)
+  if not (npc and db.actor and npc:alive()) then
+    return nil
+  end
+  if gw_game_modes.special() then
+    return nil
+  end
+  local community = character_community(npc)
+  if not community or community == "zombied" then
+    return nil
+  end
+  local role = utils.npc_faction_role(npc)
+  if role ~= "trader" and role ~= "leader" then
+    return nil
+  end
+  if xr_wounded.is_wounded(npc) or npc:relation(db.actor) == game_object.enemy then
+    return nil
+  end
+  if get_object_story_id(npc:id()) ~= nil and not settings_bool("allow_story_npc", true) then
+    return nil
+  end
+  return role
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Инвентарь игрока
+----------------------------------------------------------------------------------------------------------------------
+-- Нашивки в инвентаре: {[секция] = штук}
+function actor_patches()
+  local out = {}
+  if not db.actor then
+    return out
+  end
+  db.actor:iterate_inventory(function(_, item)
+    local section = item:section()
+    if patch_faction(section) then
+      out[section] = (out[section] or 0) + 1
+    end
+  end, nil)
+  return out
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Расчёт награды
+----------------------------------------------------------------------------------------------------------------------
+-- Потолок нашивок за сутки у получателя из опции (0 - без лимита)
+
+-- A number of an effect of the addon gwd_skills (api.value); 0 when the addon is absent or off. Soft: no hard dependency
+local function skill_value(effect_id)
+  if not addons.is_loaded("gwd_skills") then
+    return 0
+  end
+  local api = addons.import("gwd_skills")
+  if not api then
+    return 0
+  end
+  return tonumber(api.value(effect_id)) or 0
+end
+
+-- Rumor of a turn-in: every rumor_batch patches of the faction owner are a roll; the owner likes the player a bit less
+local function roll_rumors(res, r, owner, n)
+  if r.rumor_chance <= 0 or r.rumor_goodwill == 0 then
+    return
+  end
+  local rolls = n / r.rumor_batch
+  local whole = math.floor(rolls)
+  if math.random() < rolls - whole then
+    whole = whole + 1
+  end
+  for _ = 1, whole do
+    if math.random(100) <= r.rumor_chance then
+      res.rumors[owner] = (res.rumors[owner] or 0) + r.rumor_goodwill
+    end
+  end
+end
+
+-- Награда за набор нашивок. have - {[секция] = штук} (actor_patches), recipient - группировка получателя, role - роль.
+-- mult - множители заказа ({money, goodwill}; nil - обычная сдача), no_cap - не считать суточный лимит (заказ).
+-- Результат:
+--   take[секция] = сколько забрать; accepted - штук принято; rejected - штук отвергнуто правилом или неактивной группой;
+--   limited - штук не принято из-за суточного лимита; money, goodwill (целые); rumors[группировка] = -очки;
+--   groups - список {faction, count} принятых по группировкам (для сводки); items - список выдаваемых секций
+function calc(have, recipient, role, mult, no_cap)
+  local res = {take = {}, accepted = 0, rejected = 0, limited = 0, money = 0, goodwill = 0, rumors = {}, groups = {},
+    items = {}}
+  local role_r = role_rule(role)
+  local money_opt = (tonumber(opt(OPT_MONEY)) or 100) / 100
+  -- The skill "Trade" perk 3 of gwd_skills: more money for patches (no addon - no change). It is applied BEFORE the cap of
+  -- the own patch below, so the anti-farm limit (not above the cost of a patch) still holds
+  local skill_mult = 1 + skill_value("trade_patches")
+  local rep_opt = (tonumber(opt(OPT_REP)) or 100) / 100
+  -- no daily cap any more: a trader takes patches as often as the player brings them (no_cap is kept for the callers)
+  local left = nil
+
+  -- Порядок стабильный: по названию секции (результат не зависит от порядка pairs)
+  local sections = {}
+  for section in pairs(have) do
+    sections[#sections + 1] = section
+  end
+  table.sort(sections)
+
+  local money, goodwill = 0, 0
+  local ini = system_ini()
+  for _, section in ipairs(sections) do
+    local owner = patch_faction(section)
+    local n = have[section]
+    local r = rule(recipient, relation_class(recipient, owner))
+    if not (r.accept and faction_playable(owner)) then
+      res.rejected = res.rejected + n
+    else
+      if left ~= nil and n > left then
+        res.limited = res.limited + (n - left)
+        n = left
+      end
+      if left ~= nil then
+        left = left - n
+      end
+      if n > 0 then
+        local per_money = r.money * r.money_mult * role_r.money_mult * money_opt * (mult and mult.money or 1) * skill_mult
+        if relation_class(recipient, owner) == "own" then
+          -- награда за свою нашивку получателя - не больше её цены (антифарм: купил у торговца и сдал)
+          per_money = math.min(per_money, ini:r_float_ex(section, "cost", 0))
+        end
+        money = money + per_money * n
+        goodwill = goodwill + r.goodwill * r.goodwill_mult * role_r.goodwill_mult * rep_opt * n *
+          (mult and mult.goodwill or 1)
+        res.take[section] = n
+        res.accepted = res.accepted + n
+        res.groups[#res.groups + 1] = {faction = owner, count = n}
+        roll_rumors(res, r, owner, n)
+      end
+    end
+  end
+  res.money = math.floor(money + 0.5)
+  res.goodwill = math.floor(goodwill + 0.5)
+
+  -- Предметы лидера: на каждые item_batch принятых нашивок - шанс item_chance на один случайный предмет
+  if role_r.item_chance > 0 and #role_r.items > 0 and res.accepted > 0 then
+    local rolls = res.accepted / role_r.item_batch
+    local whole = math.floor(rolls)
+    if math.random() < rolls - whole then
+      whole = whole + 1
+    end
+    for _ = 1, whole do
+      if math.random() < role_r.item_chance then
+        res.items[#res.items + 1] = role_r.items[math.random(#role_r.items)]
+      end
+    end
+  end
+  -- Ничего не платят (например, торговец за нашивку союзника: репутация округлилась до нуля) - нашивки не берём:
+  -- игрок не должен отдавать их даром
+  if res.money <= 0 and res.goodwill == 0 and #res.items == 0 and res.accepted > 0 then
+    res.rejected = res.rejected + res.accepted
+    res.accepted = 0
+    res.take = {}
+    res.groups = {}
+    res.rumors = {}
+  end
+  return res
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Turn-in by the dialog: whole batches of one faction or of all, the reward of the player's choice
+----------------------------------------------------------------------------------------------------------------------
+-- The kinds of a reward the player chooses from (the dialog has a phrase per kind)
+REWARD_KINDS = {"money", "medicine", "food", "ammo"}
+
+-- Slots of the weapons whose ammo is the reward "ammo": the pistol and the rifle
+local AMMO_SLOTS = {2, 3}
+
+-- "a, b , c" -> {"a", "b", "c"} (empty items dropped)
+local function str_list(s)
+  local out = {}
+  for _, v in ipairs(alun_utils.str_explode(s or "", ",") or {}) do
+    v = string.gsub(v, "^%s+", "")
+    v = string.gsub(v, "%s+$", "")
+    if v ~= "" then
+      out[#out + 1] = v
+    end
+  end
+  return out
+end
+
+-- The faction the player plays for (sim_brain.actor_faction, saved by the base). The community of the actor is the
+-- disguise of the patch on the outfit (SW_patch), so it is only the fallback
+function actor_faction()
+  local f = sim_brain and sim_brain.actor_faction
+  if type(f) == "string" and f ~= "" then
+    return f
+  end
+  return get_actor_faction()
+end
+
+-- Patches are turned in by whole batches of this size ([turnin] batch)
+function batch_size()
+  return math.max(1, math.floor(field({"turnin"}, "batch", 10, get_num)))
+end
+
+-- The value (RU) of one patch of the faction owner for the recipient: the money of the rule of the class with the
+-- option and the skill "Trade"; 0 - the recipient does not take it. The own patch of the recipient is not above its
+-- cost (bought from the trader and turned in - no gain)
+local function patch_value(recipient, owner, section)
+  local r = rule(recipient, relation_class(recipient, owner))
+  if not (r.accept and faction_playable(owner)) then
+    return 0
+  end
+  local v = r.money * r.money_mult * ((tonumber(opt(OPT_MONEY)) or 100) / 100) * (1 + skill_value("trade_patches"))
+  if recipient == owner then
+    v = math.min(v, system_ini():r_float_ex(section, "cost", 0))
+  end
+  return math.max(0, v)
+end
+
+-- What the player may turn in to the recipient: an array sorted by the name of the faction of
+-- {faction, section, have, count, value}; count - all the whole batches the player has (10, 20, 30, ...), value - RU per
+-- patch. Not listed: the faction of the player, less than a batch, patches the recipient does not take or pays nothing
+-- for. No daily cap: the recipient takes them every time. Second result (always false) - kept for the dialog
+function turnin_offers(recipient)
+  local batch = batch_size()
+  local own = actor_faction()
+  local offers = {}
+  for section, have in pairs(actor_patches()) do
+    local owner = patch_faction(section)
+    if owner ~= own and have >= batch then
+      local value = patch_value(recipient, owner, section)
+      if value > 0 then
+        local count = math.floor(have / batch) * batch
+        offers[#offers + 1] = {faction = owner, section = section, have = have, count = count, value = value}
+      end
+    end
+  end
+  table.sort(offers, function(a, b)
+    local na, nb = faction_name(a.faction), faction_name(b.faction)
+    if na ~= nb then
+      return na < nb
+    end
+    return a.faction < b.faction
+  end)
+  return offers, false
+end
+
+-- The chosen offers (one faction or all): {take = {[section] = n}, count, value (RU, with the
+-- bonus for the size of the deal), groups = {{faction, count}}}
+function make_selection(list, recipient)
+  local batch = batch_size()
+  local sel = {take = {}, count = 0, value = 0, groups = {}}
+  local base = 0
+  for _, o in ipairs(list) do
+    local n = o.count
+    if n > 0 then
+      sel.take[o.section] = n
+      sel.count = sel.count + n
+      base = base + o.value * n
+      sel.groups[#sel.groups + 1] = {faction = o.faction, count = n}
+    end
+  end
+  -- The more patches at once, the dearer each: +bulk_bonus for every batch above the first, up to bulk_bonus_max
+  local extra = math.max(0, sel.count / batch - 1) * field({"turnin"}, "bulk_bonus", 0.05, get_num)
+  extra = math.min(extra, field({"turnin"}, "bulk_bonus_max", 0.5, get_num))
+  sel.value = math.floor(base * (1 + extra) + 0.5)
+  return sel
+end
+
+-- The sections of a reward of goods with their prices. Ammo - first for the weapons of the player (ammo_class of the
+-- weapons in AMMO_SLOTS), the list [reward_ammo] items - when he has none; other kinds - [reward_<kind>] items
+local function goods_pool(kind)
+  local ini = system_ini()
+  local pool, seen = {}, {}
+  local function add(section)
+    if seen[section] or not ini:section_exist(section) then
+      return
+    end
+    seen[section] = true
+    local cost = ini:r_float_ex(section, "cost", 0)
+    if cost and cost > 0 then
+      pool[#pool + 1] = {section = section, cost = cost}
+    end
+  end
+  if kind == "ammo" and db.actor then
+    for _, slot in ipairs(AMMO_SLOTS) do
+      local wpn = db.actor:item_in_slot(slot)
+      local list = wpn and IsWeapon(wpn) and ini:r_string_ex(wpn:section(), "ammo_class")
+      for _, section in ipairs(str_list(list)) do
+        add(section)
+      end
+    end
+    if #pool > 0 then
+      return pool
+    end
+  end
+  for _, section in ipairs(str_list(field({"reward_" .. kind}, "items", "", get_str))) do
+    add(section)
+  end
+  return pool
+end
+
+-- Goods for the budget (RU): a random one of the dearer half of what still fits, again and again, at most
+-- [reward_<kind>] max_items pieces. The rest of the budget is not paid in kopecks: one small item goes on top instead
+-- (a random one of the cheapest third of the pool, even dearer than the rest). Returns {items = {section, ...}, money = 0}
+-- or nil - the pool is empty
+local function pick_goods(kind, budget)
+  local pool = goods_pool(kind)
+  local max_items = math.max(1, math.floor(field({"reward_" .. kind}, "max_items", 20, get_num)))
+  local items = {}
+  while #items < max_items do
+    local fit = {}
+    for _, g in ipairs(pool) do
+      if g.cost <= budget then
+        fit[#fit + 1] = g
+      end
+    end
+    if #fit == 0 then
+      break
+    end
+    table.sort(fit, function(a, b)
+      return a.cost > b.cost
+    end)
+    local g = fit[math.random(math.ceil(#fit / 2))]
+    items[#items + 1] = g.section
+    budget = budget - g.cost
+  end
+  if #pool == 0 then
+    return nil
+  end
+  if budget >= 1 or #items == 0 then
+    local cheap = {}
+    for i, g in ipairs(pool) do
+      cheap[i] = g
+    end
+    table.sort(cheap, function(a, b)
+      return a.cost < b.cost
+    end)
+    items[#items + 1] = cheap[math.random(math.max(1, math.ceil(#cheap / 3)))].section
+  end
+  return {items = items, money = 0}
+end
+
+-- The rewards on offer for a selection: {[kind] = {money = RU, items = {section, ...}}}; a kind of goods is absent when
+-- nothing of it fits. Goods are picked now, so the player sees exactly what he gets. [reward_<kind>] value_mult - how
+-- much of the goods (by price) one RU of the value of the patches buys
+function reward_options(sel)
+  local out = {}
+  if sel.value <= 0 then
+    return out
+  end
+  out.money = {money = sel.value, items = {}}
+  for _, kind in ipairs(REWARD_KINDS) do
+    if kind ~= "money" then
+      local g = pick_goods(kind, sel.value * field({"reward_" .. kind}, "value_mult", 1, get_num))
+      if g then
+        out[kind] = g
+      end
+    end
+  end
+  return out
+end
+
+-- The result for apply: the patches of the selection, the chosen reward, the goodwill of the recipient and the rumors
+-- as in calc (the role and the option of the reputation)
+function build_result(sel, recipient, role, reward)
+  local res = {take = {}, accepted = sel.count, rejected = 0, limited = 0, money = reward.money or 0, goodwill = 0,
+    rumors = {}, groups = {}, items = {}}
+  for section, n in pairs(sel.take) do
+    res.take[section] = n
+  end
+  for i, section in ipairs(reward.items or {}) do
+    res.items[i] = section
+  end
+  local role_r = role_rule(role)
+  local rep_opt = (tonumber(opt(OPT_REP)) or 100) / 100
+  local goodwill = 0
+  for _, g in ipairs(sel.groups) do
+    res.groups[#res.groups + 1] = {faction = g.faction, count = g.count}
+    local r = rule(recipient, relation_class(recipient, g.faction))
+    goodwill = goodwill + r.goodwill * r.goodwill_mult * role_r.goodwill_mult * rep_opt * g.count
+    roll_rumors(res, r, g.faction, g.count)
+  end
+  res.goodwill = math.floor(goodwill + 0.5)
+  return res
+end
+
+-- Items as a text: "Medkit x2, Bandage" (the same sections counted)
+function goods_text(items)
+  local count, order = {}, {}
+  for _, section in ipairs(items or {}) do
+    if not count[section] then
+      order[#order + 1] = section
+      count[section] = 0
+    end
+    count[section] = count[section] + 1
+  end
+  local ini = system_ini()
+  local parts = {}
+  for _, section in ipairs(order) do
+    local name = game.translate_string(ini:r_string_ex(section, "inv_name_short") or ini:r_string_ex(section,
+      "inv_name") or section)
+    if count[section] > 1 then
+      name = string.format(game.translate_string("st_gwd_patches_item_count"), name, count[section])
+    end
+    parts[#parts + 1] = name
+  end
+  return table.concat(parts, ", ")
+end
+
+----------------------------------------------------------------------------------------------------------------------
+-- Выдача награды
+----------------------------------------------------------------------------------------------------------------------
+-- Список групп текстом для сводки: «Долг x3, Свобода x2 и ещё 1». Названия - из редактора фракций
+local function groups_text(groups)
+  table.sort(groups, function(a, b)
+    if a.count ~= b.count then
+      return a.count > b.count
+    end
+    return a.faction < b.faction
+  end)
+  local limit = math.max(1, math.floor(settings_num("summary_groups", 4)))
+  local parts = {}
+  for i = 1, math.min(limit, #groups) do
+    parts[#parts + 1] = string.format("%s x%d", faction_name(groups[i].faction), groups[i].count)
+  end
+  local text = table.concat(parts, ", ")
+  if #groups > limit then
+    text = text .. " " .. string.format(game.translate_string("st_gwd_patches_more"), #groups - limit)
+  end
+  return text
+end
+
+-- Забрать нашивки у игрока и выдать награду. Возвращает true, если что-то принято. recipient - группировка получателя
+function apply(res, recipient, opts)
+  if res.accepted <= 0 then
+    return false
+  end
+  local d = data()
+  local taken = 0
+  for section, n in pairs(res.take) do
+    -- npc = nil: нашивки уничтожаются (не оседают в инвентаре торговца и не возвращаются в продажу)
+    local got = utils.take_actor_items({section}, n, nil, nil, {skip_equipped = true, skip_quest = true})
+    taken = taken + got
+    if d and got > 0 then
+      local owner = patch_faction(section)
+      d.totals[owner] = (d.totals[owner] or 0) + got
+    end
+  end
+  if taken <= 0 then
+    return false
+  end
+  -- the reward was counted for res.accepted patches: pay only for the ones really taken (the filters of the take
+  -- skip equipped / quest items), so the reward is scaled by taken / accepted
+  if taken < res.accepted then
+    local ratio = taken / res.accepted
+    res.money = math.floor(res.money * ratio + 0.5)
+    res.goodwill = math.floor(res.goodwill * ratio + 0.5)
+    res.items = {}
+    res.accepted = taken
+  end
+  daily_add(recipient, taken)
+
+  if res.money > 0 then
+    addons.tasks.give_money(res.money)
+  end
+  if res.goodwill ~= 0 then
+    addons.tasks.change_goodwill(recipient, res.goodwill)
+    if opt(OPT_ACTOR_REP) == true and db.actor then
+      db.actor:change_character_reputation(res.goodwill * ACTOR_REP_PER_GOODWILL)
+    end
+  end
+  for _, section in ipairs(res.items) do
+    addons.tasks.give_item(section, 1)
+  end
+
+  -- Слух: владелец нашивки (не получатель) хуже относится к игроку
+  if opt(OPT_RUMOR) ~= false then
+    for owner, delta in pairs(res.rumors) do
+      if owner ~= recipient and delta ~= 0 and faction_playable(owner) then
+        addons.tasks.change_goodwill(owner, delta)
+        addons.tasks.news(game.translate_string("st_gwd_patches_news_title"),
+          string.format(game.translate_string("st_gwd_patches_rumor"), faction_name(owner)),
+          "ui_inGame2_Sdelka")
+      end
+    end
+  end
+
+  if not (opts and opts.silent) then
+    local reward = {}
+    if res.money > 0 then
+      reward[#reward + 1] = string.format(game.translate_string("st_gwd_patches_money"), res.money)
+    end
+    if res.goodwill ~= 0 then
+      reward[#reward + 1] = string.format(game.translate_string("st_gwd_patches_goodwill"), faction_name(recipient),
+        res.goodwill)
+    end
+    if #res.items > 0 then
+      reward[#reward + 1] = goods_text(res.items)
+    end
+    if #reward == 0 then
+      reward[1] = game.translate_string("st_gwd_patches_nothing")
+    end
+    addons.tasks.news(game.translate_string("st_gwd_patches_news_title"),
+      string.format(game.translate_string("st_gwd_patches_news_body"), groups_text(res.groups) ..
+        " (" .. taken .. ")", table.concat(reward, "; ")), "ui_inGame2_Sdelka")
+  end
+  log("turned in %d to %s: money %d, goodwill %d, items %d", taken, recipient, res.money, res.goodwill, #res.items)
+  -- Event for other addons (gwd_skills gives experience on it); declared in gwd_patches_main.on_game_start
+  if event_bus.schema(EVENT_TURNIN) ~= nil then
+    event_bus.emit(EVENT_TURNIN, tostring(recipient), taken)
+  end
+  return true
+end
+
+-- Сброс кэшей: правила и секции читаются заново (после addon_reload и смены конфигов)
+function on_unload()
+  patch_cache = {}
+  rule_cache = {}
+  role_cache = {}
+  bonus_cache = {}
+  st = nil
+end
