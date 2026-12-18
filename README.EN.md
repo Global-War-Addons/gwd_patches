@@ -1,10 +1,16 @@
 Русский: [README.md](README.md)
 
+<img src="https://raw.githubusercontent.com/Global-War-Addons/gwd_patches/main/catalog/icon.png" width="112" align="right" alt="Patch rewards">
+
 # gwd_patches — "Patch rewards"
 
-A GlobalWar addon: the faction patches that drop from killed NPCs stop being junk. Turn them in to a trader or a leader
-by tens and pick the reward: money, medicine, food or ammo, plus **reputation with the receiver's faction**. Lua,
-strings and a config only — no base files are replaced.
+**Global-War-Dev** · [Player guide](https://github.com/Global-War-Addons/gwd_patches/blob/main/catalog/description.en.md) · [Latest release](https://github.com/Global-War-Addons/gwd_patches/releases/latest)
+
+In the launcher, open **Addons → Catalog**, or download `gwd_patches-<version>.zip` and install it from **Addons → Installed**.
+
+Turn in other factions’ patches in batches of ten. Choose cash, medicine, food or ammo and earn reputation with the receiving faction.
+
+Traders and leaders also offer orders for specific patches.
 
 ## Features
 
